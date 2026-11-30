@@ -8,7 +8,7 @@
 - **Not changed, because each moved a printed figure when tried:** H2, M4 and L2.
 - **Kept by owner decision:** M2.
 - **Fixed by owner decision (2026-11-24):** M6. On the child path a sign nobody checked is no longer treated as absent; the child goes to the health worker instead.
-- Details are in [OPEN_ITEMS.md](OPEN_ITEMS.md) §7. The findings below are kept as found.
+- Fix details: CODEBASE_CONTEXT.md §14 and §18 (the working list docs/OPEN_ITEMS.md was removed on 2026-11-30 once every item was done; it is in git history up to commit 9c1eb55). The findings below are kept as found.
 
 ## 1. Bottom line
 

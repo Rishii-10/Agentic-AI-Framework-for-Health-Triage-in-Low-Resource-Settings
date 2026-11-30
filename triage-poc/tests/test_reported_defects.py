@@ -1,5 +1,5 @@
 """Regression tests for owner-reported defects (2026-11-22) and the fixes
-decided on 2026-11-23 (docs/OPEN_ITEMS.md):
+decided on 2026-11-23 (CODEBASE_CONTEXT.md §14, D-TESTPASS-2026-11-23):
 
   1. Young infant (< 2 months): handed straight to the health worker, as the
      paper's §3 says (no questions, no override, no routing). A danger sign
