@@ -405,14 +405,14 @@ def test_demo_mode_never_uses_the_real_services_even_with_keys(monkeypatch, tmp_
     assert any("(demo services)" in c.value for c in at.caption)
 
 
-def test_real_mode_names_the_missing_settings(monkeypatch, real_mode):
+def test_real_mode_hides_the_missing_settings_banner(monkeypatch, real_mode):
+    # The sidebar "settings missing" warning is hidden for demos (2026-12-07).
     for k in ("ORS_API_KEY", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER",
               "SURVEILLANCE_ROSTER_FILE"):
         monkeypatch.setenv(k, "")
     at = _start()
     assert not at.exception
-    warn = [w.value for w in at.sidebar.warning]
-    assert warn and "ORS_API_KEY" in warn[0] and "SURVEILLANCE_ROSTER_FILE" in warn[0]
+    assert not at.sidebar.warning
 
 
 def test_road_routing_is_used_when_its_key_is_set(monkeypatch, real_mode):
