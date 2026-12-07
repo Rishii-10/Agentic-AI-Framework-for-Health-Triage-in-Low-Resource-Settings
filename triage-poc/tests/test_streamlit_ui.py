@@ -354,64 +354,17 @@ def test_deprecated_use_container_width_is_not_used():
     assert src.count('"use_container_width"') == 1
 
 
-# --- sign-in (2026-11-24): a role + one shared test password ----------------------
-def test_the_page_asks_for_sign_in_and_shows_nothing_else(monkeypatch):
-    monkeypatch.setenv("APP_LOGIN_PASSWORD", "pw-test")
-    at = AppTest.from_file(APP, default_timeout=120).run()
-    assert not at.exception
-    assert [b.label for b in at.button] == ["Sign in"]
-    assert not at.text_area and not at.tabs
-
-
-def test_a_wrong_password_is_refused_and_the_right_one_opens_only_that_role(monkeypatch):
-    monkeypatch.setenv("APP_LOGIN_PASSWORD", "pw-test")
-    at = AppTest.from_file(APP, default_timeout=120).run()
-    at.selectbox[0].set_value("Official")
-    at.text_input[0].set_value("wrong")
-    at.button[0].click().run()
-    assert "role" not in at.session_state
-    assert any("password is not right" in e.value for e in at.error)
-    at.text_input[0].set_value("pw-test")
-    at.button[0].click().run()
-    assert at.session_state["role"] == "Official"
-    assert [t.label for t in at.tabs][:3] == ["Official", "Paper results", "Evaluation"]
-    assert not at.text_area  # only the caller sends a message
-
-
-def test_sign_in_without_a_configured_password_says_how_to_set_it(monkeypatch):
-    monkeypatch.setenv("APP_LOGIN_PASSWORD", "")
-    at = AppTest.from_file(APP, default_timeout=120).run()
-    assert not at.exception
-    assert any("APP_LOGIN_PASSWORD" in e.value for e in at.error)
-    assert not at.button
-
-
+# --- no sign-in: every view is a tab on the one page (2026-12-07) -----------------
 ROLE_VIEWS = {"Caller", "Health worker", "Doctor", "Official", "Paper results", "Evaluation"}
 
 
-@pytest.mark.parametrize("role, tabs", [
-    ("Caller", ["Caller"]),
-    ("Health worker", ["Health worker", "Paper results", "Evaluation"]),
-    ("Doctor", ["Doctor", "Paper results", "Evaluation"]),
-])
-def test_each_role_sees_only_its_own_views(role, tabs):
-    at = _start(role)
+def test_the_page_opens_with_every_view_as_a_tab_and_no_sign_in():
+    at = _start()
     assert not at.exception
     labels = [t.label for t in at.tabs]  # includes each view's own sub-tabs
-    assert [t for t in labels if t in ROLE_VIEWS] == tabs
-    assert not ({"Caller", "Health worker", "Doctor", "Official"} - set(tabs)) & set(labels)
-    assert bool(at.text_area) is (role == "Caller")
-
-
-def test_switch_role_keeps_the_case_for_the_next_role():
-    with ExitStack() as stack:
-        at = _assess(_app(stack, _FITS_NO_AGE), "had fits today")
-        [b for b in at.sidebar.button if b.label == "Switch role"][0].click().run()
-        assert "role" not in at.session_state and "Sign in" in [b.label for b in at.button]
-        at = _as(at, "Doctor")
-    assert not at.exception
-    assert at.session_state["current"]["result"].label.value == "EMERGENCY"
-    assert "No case in this session yet" not in _visible_text(at)
+    assert [t for t in labels if t in ROLE_VIEWS] == [
+        "Caller", "Health worker", "Doctor", "Official", "Paper results", "Evaluation"]
+    assert at.text_area and "Sign in" not in [b.label for b in at.button]
 
 
 # --- real routing and SMS: SERVICES_MODE=real and configured (2026-11-24/25) -----

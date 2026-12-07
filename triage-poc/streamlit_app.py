@@ -14,7 +14,6 @@ report generator.
 Run with:
     streamlit run streamlit_app.py
 """
-import hmac
 import html
 import logging
 import os
@@ -573,18 +572,6 @@ if "adaptive" not in st.session_state:
 if "notice" not in st.session_state:
     st.session_state.notice = None
 
-# ---------------------------------------------------------------------------
-# Sign-in (test only): pick a role; one password shared by every role,
-# APP_LOGIN_PASSWORD in .env. Each role sees only its own view.
-# ---------------------------------------------------------------------------
-ROLE_TABS = {
-    "Caller": ["Caller"],
-    "Health worker": ["Health worker", "Paper results", "Evaluation"],
-    "Doctor": ["Doctor", "Paper results", "Evaluation"],
-    "Official": ["Official", "Paper results", "Evaluation"],
-}
-
-
 def real_services_on() -> bool:
     """SERVICES_MODE in .env: "demo" (default: offline road estimate, SMS recorded
     only) or "real" (OpenRouteService routing + Twilio SMS). Restart the app after
@@ -601,29 +588,10 @@ def real_services_missing() -> list[str]:
     return [n for n in need if not os.environ.get(n, "").strip()]
 
 
-def render_login() -> None:
-    st.markdown('<div class="app-head"><div class="app-title">Rural Health Triage</div>'
-                '<div class="app-sub">Sign in to continue.</div></div>', unsafe_allow_html=True)
-    expected = os.environ.get("APP_LOGIN_PASSWORD", "")
-    if not expected:
-        st.error("Sign-in is not set up yet: add APP_LOGIN_PASSWORD to the .env file, then reload the page.")
-        return
-    with st.form("login_form"):
-        role = st.selectbox("Role", list(ROLE_TABS))
-        password = st.text_input("Password", type="password")
-        submitted = st.form_submit_button("Sign in", type="primary")
-    if submitted:
-        if hmac.compare_digest(password.encode("utf-8"), expected.encode("utf-8")):
-            st.session_state.role = role
-            st.rerun()
-        st.error("That password is not right. Please try again.")
-
-
-st.session_state.role = "Caller"  # TEMP: login disabled, every role is shown as a tab
-_role = st.session_state.role
-if True:  # TEMP: the "no case yet" text is needed by the non-Caller tabs, which are all shown
-    _NO_CASE = ("No case in this session yet. A case appears here after the caller sends a message "
-                "(use Switch role to sign in as the caller); every saved case is in the health worker's queue.")
+# No sign-in: every view (Caller, Health worker, Doctor, Official, Paper results,
+# Evaluation) is a tab on the same page. The role tabs need a case, so they say so.
+_NO_CASE = ("No case in this session yet. A case appears here after the caller sends a message "
+            "above; every saved case is in the health worker's queue.")
 
 with st.sidebar:
     st.markdown('<div class="app-title" style="font-size:1.2rem;">Rural Health Triage</div>', unsafe_allow_html=True)
@@ -685,30 +653,22 @@ with st.sidebar:
 # ---------------------------------------------------------------------------
 # Header + input
 # ---------------------------------------------------------------------------
-_ROLE_SUB = {
-    "Caller": "Describe the patient in plain language.",
-    "Health worker": "The current case and your case queue.",
-    "Doctor": "The handoff for the current case.",
-    "Official": "Outbreak surveillance across the villages.",
-}
 st.markdown(
     '<div class="app-head"><div class="app-title">Rural Health Triage</div>'
-    f'<div class="app-sub">{esc(_ROLE_SUB[_role])}</div></div>',
+    '<div class="app-sub">Describe the patient in plain language.</div></div>',
     unsafe_allow_html=True,
 )
 
-text, assess_clicked = "", False
-if _role == "Caller":
-    with st.container(border=True):
-        text = st.text_area(
-            "Patient or caregiver message",
-            height=110,
-            placeholder="e.g. My 8 month old baby has a fever and is coughing a lot, breathing fast, not able to drink",
-        )
-        st.caption("English, Hindi or Hinglish. Include the patient's age, the symptoms and how long they have lasted.")
-        assess_clicked = st.button("Assess", type="primary")
+with st.container(border=True):
+    text = st.text_area(
+        "Patient or caregiver message",
+        height=110,
+        placeholder="e.g. My 8 month old baby has a fever and is coughing a lot, breathing fast, not able to drink",
+    )
+    st.caption("English, Hindi or Hinglish. Include the patient's age, the symptoms and how long they have lasted.")
+    assess_clicked = st.button("Assess", type="primary")
 
-if not _online and _role == "Caller":
+if not _online:
     st.warning(
         "The assessment assistant is offline right now, so a new assessment may not work. "
         "You can still review earlier results below. If the patient is seriously unwell, go to the "
@@ -2310,7 +2270,7 @@ _TAB_RENDER = {
     "Paper results": _render_paper_tab,
     "Evaluation": lambda: render_evaluation_view(_cur),
 }
-_ALL_TABS = ["Caller", "Health worker", "Doctor", "Official", "Paper results", "Evaluation"]  # TEMP: all roles as tabs
+_ALL_TABS = ["Caller", "Health worker", "Doctor", "Official", "Paper results", "Evaluation"]
 for _name, _tab in zip(_ALL_TABS, st.tabs(_ALL_TABS)):
     with _tab:
         _TAB_RENDER[_name]()
