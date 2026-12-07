@@ -11,7 +11,7 @@ this plan's "Agent 3 -- Google Maps + OpenRouteService" integration point
 is documented and imported from, per the plan's own module layout.
 
 ORSProvider adds the real implementation: OpenRouteService's free
-Directions API (https://api.openrouteservice.org/v2/directions/{profile}),
+Directions API (https://api.heigit.org/openrouteservice/v2/directions/{profile}),
 plain HTTP via `requests` with an API key header -- no SDK, consistent
 with requirements.txt's existing note that ORS "uses requests ... no
 extra SDK" and this package's messaging.py/translation.py adapters.
@@ -56,7 +56,8 @@ class ORSProvider(RoutingProvider):
 
         try:
             resp = requests.post(
-                "https://api.openrouteservice.org/v2/directions/driving-car",
+                # api.openrouteservice.org was retired (HTTP 410); same key, new host.
+                "https://api.heigit.org/openrouteservice/v2/directions/driving-car",
                 headers={"Authorization": self.api_key, "Content-Type": "application/json"},
                 json={
                     # ORS expects [lon, lat] coordinate order, opposite of
@@ -72,12 +73,11 @@ class ORSProvider(RoutingProvider):
         except requests.RequestException:
             return self._fallback.get_route(origin, destination)
 
-        body = resp.json()
         try:
-            summary = body["routes"][0]["summary"]
+            summary = resp.json()["routes"][0]["summary"]
             distance_km = summary["distance"] / 1000.0
             eta_minutes = summary["duration"] / 60.0
-        except (KeyError, IndexError):
+        except (ValueError, KeyError, IndexError, TypeError):  # not JSON, or not a route
             return self._fallback.get_route(origin, destination)
 
         maps_link = (
