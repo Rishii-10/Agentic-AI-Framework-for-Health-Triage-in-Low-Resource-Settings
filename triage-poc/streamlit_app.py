@@ -619,11 +619,9 @@ def render_login() -> None:
         st.error("That password is not right. Please try again.")
 
 
-if st.session_state.get("role") not in ROLE_TABS:
-    render_login()
-    st.stop()
+st.session_state.role = "Caller"  # TEMP: login disabled, every role is shown as a tab
 _role = st.session_state.role
-if _role != "Caller":
+if True:  # TEMP: the "no case yet" text is needed by the non-Caller tabs, which are all shown
     _NO_CASE = ("No case in this session yet. A case appears here after the caller sends a message "
                 "(use Switch role to sign in as the caller); every saved case is in the health worker's queue.")
 
@@ -631,12 +629,6 @@ with st.sidebar:
     st.markdown('<div class="app-title" style="font-size:1.2rem;">Rural Health Triage</div>', unsafe_allow_html=True)
     st.markdown('<div class="app-sub" style="margin-bottom:1rem;">Assessment and referral support</div>',
                 unsafe_allow_html=True)
-    st.markdown(f'<div class="hist" style="border:none;">Signed in as <b>{esc(_role)}</b></div>',
-                unsafe_allow_html=True)
-    if st.button("Switch role", key="switch_role",
-                 help="Sign in as another role. The case from this session stays on screen for that role."):
-        st.session_state.pop("role", None)
-        st.rerun()
 
     village_choice = st.selectbox(
         "Patient village",
@@ -657,9 +649,7 @@ with st.sidebar:
     if real_services_on():
         st.markdown('<div class="hist" style="border:none;">Services: <b>real</b> (road routing, SMS)</div>',
                     unsafe_allow_html=True)
-        if real_services_missing():
-            st.warning("Real services are on, but these settings are missing from .env, so their demo "
-                       "version is used: " + ", ".join(real_services_missing()))
+        # TEMP: yellow "settings missing" banner hidden for the demo.
     else:
         st.markdown('<div class="hist" style="border:none;">Services: <b>demo</b> '
                     "(travel times estimated, SMS recorded only)</div>", unsafe_allow_html=True)
@@ -2320,6 +2310,7 @@ _TAB_RENDER = {
     "Paper results": _render_paper_tab,
     "Evaluation": lambda: render_evaluation_view(_cur),
 }
-for _name, _tab in zip(ROLE_TABS[_role], st.tabs(ROLE_TABS[_role])):
+_ALL_TABS = ["Caller", "Health worker", "Doctor", "Official", "Paper results", "Evaluation"]  # TEMP: all roles as tabs
+for _name, _tab in zip(_ALL_TABS, st.tabs(_ALL_TABS)):
     with _tab:
         _TAB_RENDER[_name]()
