@@ -103,3 +103,26 @@ temperature 0 -- see `tests/eval_robustness_results.json`).
 - **What it is not:** real caregiver messages. The texts are English only,
   were written for a dataset rather than sent about a patient, and state no
   age. Real caregiver messages (with consent) remain an open need.
+
+## `disease_symptoms_combined.csv` and its two Kaggle inputs (added 2026-12-08)
+
+- **`Symptom-severity.csv`** and **`symptom_Description.csv`** come from the same public Kaggle dataset
+  ("Disease Symptom Prediction") as `disease_symptoms.csv` and `disease_precautions.csv` (the owner's
+  download of `dataset.csv` and `symptom_precaution.csv` is byte-identical to those two files).
+  `Symptom-severity.csv` gives each symptom a weight from 1 to 7; it lists `fluid_overload` twice (6 and 4)
+  and has a stray `prognosis` row. `symptom_Description.csv` spells one disease
+  `Dimorphic hemorrhoids(piles)`. Neither file is read by the app.
+- **`disease_symptoms_combined.csv`** is built by `build_disease_symptoms_combined.py`: one row per disease
+  (41 rows), 70 columns, no blank cells. It is **not** read by the app or the classifier, which still
+  learn from the row-level `disease_symptoms.csv`.
+  - From the data: the merged, de-duplicated symptoms (`Symptom_1..17`), their weights from
+    `Symptom-severity.csv` (`fluid_overload` = 6 by owner decision), the urgency tier, precautions and
+    description.
+  - From the code: the AHP per-disease scores (`emergency_scorer._DISEASE_ATTRS`), the red-flag symptoms
+    (`disease_classifier._RED_FLAG_TOKENS`) and the facility service (`routing.router._DISEASE_SERVICE`).
+  - **Synthetic, author-assigned:** the 15 profile columns (typical duration, onset, fever pattern, effect on
+    drinking and eating, fits, consciousness, vomiting, dehydration, mobility, spread route, age group,
+    pregnancy risk, season, course), the 6 typical vital signs, and the tier-to-hours/care-setting mapping
+    (`go_to_facility_within_hours` 0/24/72/168, `care_setting`). These are general-knowledge typical values,
+    **not** measured and **not** clinically validated.
+  - `urgency_level` and the group-C scores are outcomes; a disease classifier must not use them as inputs.
