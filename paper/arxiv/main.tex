@@ -1,0 +1,499 @@
+\documentclass{article}
+
+\usepackage{arxiv}
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{amssymb}        % \checkmark
+\usepackage{pifont}         % \ding{55} (cross mark)
+\usepackage{array}          % column alignment in p{} columns
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{graphicx}
+
+\title{An Agentic AI Framework for Health Triage in Low-Resource Settings}
+
+\date{}
+
+\author{
+  \textbf{Dr. Padmanabhan Seshaiyer} \\
+  Professor and Director, \\
+  George Mason University \\
+  {\small\texttt{pseshaiy@gmu.edu}}
+\And
+  \textbf{Harisri Sanjivan S} \\
+  Software Engineer, \\
+  Winter Inc \\
+  {\small\texttt{harisri.sanjivan@peerislands.io}}
+\And
+  \textbf{Varun V} \\
+  Forward Deployed Engineer, \\
+  1hat \\
+  {\small\texttt{vvarun106@gmail.com}}
+\AND
+  \textbf{Rishi Kumar} \\
+  Forward Deployed Engineer, \\
+  TH Solutions \\
+  {\small\texttt{rishikummar10@gmail.com}}
+\And
+  \textbf{Surya Thangaraju} \\
+  University of Pennsylvania \\
+  {\small\texttt{suryat@engineering.upenn.edu}}
+}
+
+
+\hypersetup{
+pdftitle={An Agentic AI Framework for Health Triage in Low-Resource Settings},
+pdfauthor={Padmanabhan Seshaiyer, Harisri Sanjivan S, Varun V, Rishi Kumar, Surya Thangaraju},
+pdfkeywords={agentic AI, software architecture, design thinking, health triage, active follow-up, selective prediction, low-resource settings, SDG 3},
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+In 2021 at least 4.5 billion people, more than half the world's population, were not fully covered by essential health services, and most of that gap sits in rural and low-resource communities [1]. Where no clinician is within reach, the first call in a health emergency is usually made at home: is this urgent enough to act on now, or can it wait until morning? Delay at exactly this step is a long-documented cause of avoidable death [2], and the people making the call get little support. We propose an agentic AI framework for message-based health triage, the task of sorting cases by how urgently they need care. It was developed with a combined design-thinking and software-engineering approach and is aimed at UN Sustainable Development Goal 3, in particular its target on universal health coverage [12]. Four modules share one typed case record. One reads the incoming message into structured form. One decides an urgency level and is allowed to abstain. The last two prioritise cases and route urgent ones to a facility that can treat them. The mechanism at the centre is active follow-up: if the system cannot yet commit, it asks one targeted question and then decides again. We use \emph{agentic} in the sense of modules that sense, decide and act in a loop, for instance judging that the evidence is not yet enough and choosing what to ask next; we do not mean a model that calls tools on its own. A small language model reads the free, often code-mixed text and phrases what the system says back. Every urgency decision is made by deterministic logic that can be audited. On a benchmark of 304 symptom--condition cases, a prompted model alone under-calls 16.9\% of urgent cases and over-calls 82.7\% of routine ones; the framework, run as shipped with its thresholds fitted on held-out data, brings these to 4.9\% and 4.9\%, and settles 83\% of uncertain cases in 1.9 questions on average. Since the modules talk only through the shared record, a component can be replaced or a capability added without touching the urgency decision.
+\end{abstract}
+
+\keywords{agentic AI \and software architecture \and design thinking \and health triage \and active follow-up \and selective prediction \and low-resource settings \and SDG 3}
+
+\section{Introduction}
+
+A community health worker in a village gets a message: ``the child has had fever and loose motions for two days''. Should the child be seen today, taken to the district hospital, or looked after at home? Across much of rural India that question lands with someone who has had a few weeks of training, owns a basic phone, and has no doctor nearby. Triage, sorting people by how urgently they need care, is the first link in that chain and the one with the least help available. Community health workers carry primary care in these settings [14], and tools delivered over an ordinary phone are increasingly used to support them [13].
+
+We ask how a small language model on modest hardware can help with that call. Our answer is a division of labour. The model reads the message; it does not decide what to do about it. A language model handles a code-mixed, lay description of symptoms well. Asked to pick an urgency level, it is confident and often wrong (Section 6). So we wrap it in deterministic structure and rely on it only for reading.
+
+We present this structure as an \emph{agentic AI framework} and should say what we mean by the term. We use it in the older sense: components that run a sense--decide--act loop, looking at the current state of a case, choosing a next step and carrying it out. We do not mean the recent sense of a language model that calls external tools on its own [18, 19, 20]. Two parts of the framework run such a loop. When the decision module finds the evidence insufficient, the follow-up module picks the single most useful question, asks it, reads the reply back into the case, and hands the case to the decision module again, repeating until the case resolves or the question budget runs out. The surveillance module (Agent 2) runs a loop of its own over the stream of incoming cases and raises an alert when a local pattern looks unusual. In both loops the choices are made by deterministic code that can be inspected; the language model never makes them. We treat this as a safety property. The modules exchange information only through one shared, typed record. That is why we call the framework, not any single component, the contribution: each part is a standard and replaceable choice, and the dependable behaviour comes from how simple, inspectable parts are put together. Figure 1 gives the overview.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.97\linewidth]{figures/fig0_overview.pdf}
+  \caption{The framework at a glance. The language component reads the message. A deterministic core decides the urgency, or, if unsure, asks one follow-up question and decides again. Confident cases are prioritised and routed.}
+  \label{fig:1}
+\end{figure}
+
+\begin{center}
+\fbox{\begin{minipage}{0.94\linewidth}
+\textbf{Definition (agentic triage framework).} \emph{A set of modules, each with a bounded responsibility, that together turn a free-text health message into an urgency decision and a recommended action. A language component interprets the message; every urgency decision comes from deterministic, auditable logic; and when the system is uncertain it asks the sender a targeted question instead of guessing.}
+\end{minipage}}
+\end{center}
+
+\textbf{Central thesis.} Careful software design can make a dependable system out of an AI component that is unreliable on its own. Three choices do the work here: the model is limited to understanding language, the decision method is allowed to decline, and uncertainty is turned into a question for the sender.
+
+\textbf{Research questions.} We refer to them below as RQ1, RQ2 and RQ3.
+
+\begin{itemize}
+
+  \item How can a language model be combined with deterministic logic so that we use its language ability without trusting its judgement?
+
+  \item How should a triage system represent its own uncertainty and act on it, instead of being forced into a confident answer?
+
+  \item How should such a framework be organised so that new capabilities can be added without disturbing the part that decides urgency?
+
+\end{itemize}
+
+\textbf{Objectives.} We set out the framework and the reasoning behind each module. Each module is described twice, first as design intent and then as built, so that the paper reads for engineers and for non-specialists. Finally we test on a benchmark whether the framework is dependable, whether active follow-up resolves uncertainty cheaply, and whether the design takes a new capability cleanly.
+
+Section 2 frames the problem as four coordinated tasks and Section 3 gives the architecture. Section 4 covers each module and Section 5 walks cases through the system. Section 6 reports the evaluation, Section 7 discusses what we learned, Section 8 sets out future work, Section 9 covers related work and Section 10 concludes.
+
+\section{The problem, as four coordinated tasks}
+
+Message-based triage is really four tasks that have to fit together (Figure 2). Starting from the problem and not from any particular solution, a usable system must: (i) \emph{understand} a short message in English, a regional language or a mix of the two, and turn it into a structured account of the case; (ii) \emph{decide} an urgency level from that account, or recognise that it cannot decide yet; (iii) \emph{prioritise} cases that share an urgency level; and (iv) \emph{route} urgent cases to a facility that can actually treat them. This problem-first framing takes its cue from design thinking, which asks what a solution must achieve for the people it serves (here the caller, the village health worker and the clinician) before asking how to build it.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.97\linewidth]{figures/fig1_context.pdf}
+  \caption{The problem split into four coordinated tasks. Only the reading task uses the language model. The loop on the decision task is active follow-up.}
+  \label{fig:2}
+\end{figure}
+
+One mechanism ties the decision task to the rest. If the system cannot commit to an urgency level, it does not escalate by reflex and it does not guess. It asks the most informative question it can, adds the answer to the case and decides again. The rest of the framework exists to support this \emph{active follow-up}.
+
+\textbf{Design principle: the model reads, it does not decide.} We use the language model only where understanding language is unavoidable, which is turning a message into a structured case, and in phrasing what the system says back. It never makes the urgency decision. Urgency, priority and routing are all decided by deterministic logic that can be inspected and rerun. Of all our design commitments this one matters most, and Section 6 is where we justify it.
+
+\textbf{What ``dependable'' means here.} We judge the framework by how it handles its own uncertainty against the urgency levels of a demonstration benchmark, using two plain rates. \textbf{Under-call} is the fraction of urgent cases the system puts at too low a level. \textbf{Over-call} is the fraction of routine cases it puts too high. Both are engineering properties of the system. Neither is a clinical judgement.
+
+\section{The framework}
+
+This section answers RQ3 at the level of structure. Figure 3 shows four modules, each with a bounded job, arranged around one shared record of the case. The reading module creates the record. The decision module reads it and writes in an urgency level. The prioritisation and routing module takes the decided record and adds a recommended action. No module reaches into another's internals; all traffic goes through the record. Figure 4 draws the same system as a forward flow with the two rules that cut across it: the follow-up loop back into the decision module, and a safety override that forces the highest urgency whenever a danger sign is present, on every path that has a validated ruleset (an infant under two months, for whom none is implemented, is handed straight to the health worker).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.97\linewidth]{figures/fig2_architecture.pdf}
+  \caption{Architecture. Modules with bounded responsibilities coordinate through one shared, typed case record. A new capability reads the same record and leaves the decision path alone.}
+  \label{fig:3}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.97\linewidth]{figures/fig3_pipeline.pdf}
+  \caption{The framework as a forward flow. The dashed arrow is active follow-up: the answer goes back into the decision. The safety override applies on every branch that has a validated ruleset.}
+  \label{fig:4}
+\end{figure}
+
+\textbf{The shared case record is the contract.} What makes this a framework is that every module reads and writes the same typed record (Figure 5). For each clinical fact the record keeps one of three states: reported present, reported absent, or not mentioned. Nothing downstream may treat ``not mentioned'' as ``absent''. Doing so would turn ``we don't know'' into ``we checked and it's fine''. Because every module holds to this contract, one can be swapped out or a new one added without rewriting the others.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=1.00\linewidth]{figures/fig4_dataflow.pdf}
+  \caption{The shared case record moving through the framework. Each module reads it, adds its own fields and passes it on. The follow-up loop re-enters an earlier stage with one more fact known.}
+  \label{fig:5}
+\end{figure}
+
+\section{The modules}
+
+We describe each module twice. \emph{Design} says, from the problem, what the module has to achieve and why, in plain language. \emph{Realisation} says how we built it, why that choice beat the alternatives, and what evidence supports it. Keeping the two apart stops the reasoning from getting tangled with the mechanism.
+
+\subsection{Reading the message (RQ1)}
+
+\textbf{Design.} The system first has to understand the message a worried person actually sends. Such messages are short and informal, often switch language or script mid-sentence, and name a couple of symptoms instead of giving a history. The module turns this into a structured account the rest of the framework can use. It also has to be careful about what it does not know: a symptom nobody mentioned is different from one the sender denied, and that difference has to survive. Reading is the one step that genuinely needs language understanding, so it is where the model goes.
+
+\textbf{Realisation.} A small language model, run locally, reads the message into the case record. Small is a deliberate choice. It fits the hardware available at the edge and keeps patient data on the device. As Section 6 shows, it also reads code-mixed lay language [22] reliably when its only job is extraction. Free-text phrases seldom match a fixed vocabulary word for word, so each phrase is mapped to a controlled set of symptom terms by nearest-neighbour search over multilingual sentence embeddings [21], with the match threshold calibrated on a labelled sample of 80 phrases (96.3\% accuracy under cross-validation). A symptom the sender denies, such as ``no cough'' or ``ulti nahi hai'', is recognised by deterministic negation rules in English, Hindi and code-mixed text and recorded as reported absent, never as present; a denial the model reports but the message does not contain is discarded. What leaves the module is a clean, typed record and nothing else.
+
+\subsection{Deciding the urgency, or declining to (RQ2)}
+
+\textbf{Design.} With the case structured, the system has to settle on an urgency level. A responsible design must also be allowed to say ``not yet'': forcing one answer out of thin evidence is how automated triage turns unsafe. So the decision module keeps a small set of plausible conditions. It commits only when that set points to one answer, and otherwise asks for more or defers. If it has to act while still uncertain, it leans toward caution and treats the case as the most serious possibility still in play.
+
+\textbf{Realisation.} Adult cases are scored by a Naive Bayes classifier over the 41 benchmark conditions. It trains on a small table, behaves sensibly when a message names only two or three symptoms, and gives the calibrated posterior the next step needs (expected calibration error 0.03 on short messages). It is not the most accurate option: logistic regression trained on short symptom subsets reaches 0.90 accuracy against its 0.81 at similar calibration, and because the next step needs only a calibrated posterior, either fits the same slot. We do not take its single best guess. We wrap it in \emph{conformal prediction} [4, 5], a standard selective-prediction method that returns a \emph{set} of plausible conditions, with a guarantee on how often the true condition falls outside it; we set that error level to 10\%. When no condition clears the threshold, 34\% of cases at that level, the set falls back to every candidate condition (Appendix A). The size of the set drives the decision (Figure 6). One condition means commit. More than one means hold the case as uncertain and ask. A case that questions cannot narrow is deferred to the health worker. When the set holds more than one condition, the case is labelled with the most serious urgency level found in it. This one rule is what turns a guarantee about the set into a bound on how often the health worker sees an urgent case labelled as less urgent. A danger-sign override sits above everything and forces the highest urgency directly. Children aged 2 to 59 months take a separate path through a small set of danger-sign rules adapted from the WHO IMNCI guidelines [9], not through the classifier.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/fig5_gate.pdf}
+  \caption{The decision module. The size of the plausible-condition set, not what is in it, picks the next action: commit, ask or defer. Labelling an uncertain case by its most serious possibility is what keeps under-calls low.}
+  \label{fig:6}
+\end{figure}
+
+\subsection{Active follow-up: turning uncertainty into a question (RQ2)}
+
+\textbf{Design.} This is the mechanism the framework is built around. When the decision module can't commit, a person in the same seat would ask one more thing. They would not send everyone to hospital to be safe, and they would not guess. A good design asks the one question whose answer, yes or no, would cut the remaining uncertainty most. It asks in the sender's language. It never invents an answer: a hedge or an unclear reply gets asked again. And a ``no'' has to count as much as a ``yes'', because knowing what the patient doesn't have is often what tells two conditions apart. The exchange should stop as soon as the case resolves.
+
+\textbf{Realisation.} Deterministic reasoning over the current set of plausible conditions \emph{selects} the question: it picks the symptom whose presence or absence would shrink the set most. The language model only phrases the chosen question, so the policy itself is auditable and does not depend on the model (Figure 7). The reply is read as yes, no or unclear, and unclear replies are asked again. A denial goes back into the classifier as real evidence, but only among the conditions the reported symptoms already support. Without that restriction we found that a few denials could flatten the posterior and pull unrelated serious conditions into the set; with it, a ``no'' can narrow the set or reorder it and can never widen it. Counting denials is what makes the exchange efficient: in the shipped code 83\% of initially uncertain cases resolve, after 1.9 questions on average (Section 6). The loop stops when the set is down to one condition, when the three-question budget is spent, or when no useful question is left. A case still unresolved is deferred to the health worker, who sees the conditions still possible and the questions already asked; deferring never lowers its urgency label. For a child, the mandatory danger-sign checks are asked first, in the same exchange.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.97\linewidth]{figures/fig6_followup.pdf}
+  \caption{Active follow-up. The question is chosen deterministically and only phrased by the model. Yes and no are equally informative, a hedge is asked again, and the decision is then re-made.}
+  \label{fig:7}
+\end{figure}
+
+\subsection{Prioritising and routing (RQ1)}
+
+\textbf{Design.} Two cases at the same urgency level are not always equally pressing, so the system has to order cases \emph{within} a level. For urgent cases it also has to name a facility that can help: one that can treat the case, is open and can be reached, which may not be the nearest one. The output has to suit whoever reads it, be that a caller, a health worker or a receiving doctor.
+
+\textbf{Realisation.} Within a level, cases are ordered by a transparent multi-criteria score built with the Analytic Hierarchy Process [8] over attributes such as complication risk, time sensitivity and transmissibility. The weights come from pairwise comparisons, not from hand-tuning. The ordering never changes a case's urgency level. It only sequences cases at the same level in the health worker's queue, where a case the system could not assess is never placed below a routine one. Routing first keeps the facilities that meet the case's needs: an emergency needs round-the-clock doctors and emergency care, an urgent case needs a facility that is open in its local time, and a child, a newborn, or a cardiac or stroke emergency needs a facility that offers that care. It then ranks them by travel time, through an interface that accepts either an offline estimate or a live routing service. If no nearby facility offers what the case needs, the search widens, and an urgent case is never left unrouted. A short handoff summary is written for the receiving doctor.
+
+\subsection{An illustrative extension (RQ3)}
+
+Every module talks through the shared record, so a new capability can read that record without going near the decision path. To test this we added outbreak surveillance. It watches the stream of recorded cases for unusual local clusters and raises an alert with a suggested action (Figure 8, Table 1). It was built against the shared record and changed nothing in the modules that decide urgency, and an automated check fails the build if it ever imports the decision logic. When it raises an alert it acts through a small set of tools: it pulls the cases behind the alert, checks whether nearby facilities can absorb them, messages the area's health workers, and records the escalation. It remembers what it has already sent, so the same alert is not repeated. We report this as something we did, not just a property we claim.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.97\linewidth]{figures/fig7_extension.pdf}
+  \caption{Adding a capability through the shared record. The surveillance module reads the case stream and depends on none of the decision logic.}
+  \label{fig:8}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Adding a capability without touching the decision path.}
+  \label{tab:1}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.514\linewidth}>{\raggedright\arraybackslash}p{0.416\linewidth}}
+    \toprule
+    \textbf{Property} & \textbf{Observed} \\
+    \midrule
+    Changes to the urgency-decision path & none \\
+    How it reads data & through the shared case record only \\
+    Dependence on the decision logic & none (checked automatically) \\
+    Other changes needed & a reader view, one optional field, and read access to the facility directory and messaging interface \\
+    Alert on a stream containing one injected outbreak & raised, for the right cluster \\
+    Alert on a stream with no outbreak & none \\
+    Actions on an alert & case list, facility capacity, message to health workers, escalation record \\
+    Detection over 540 synthetic streams & every cluster of 8+ extra cases; false alarms 0.7\%--30.0\% per village-week as background noise rises \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{An illustrative application}
+
+Take an adult who writes ``cough and fever since yesterday''. The reading module records two symptoms as present and everything else as not mentioned. On so little, the decision module's set holds several conditions, a chest infection among them, so the case is held as uncertain and labelled at the chest infection's level for now. Active follow-up asks about the symptoms that separate the candidates, rust-coloured or blood-stained sputum and breathlessness, phrased in the sender's language. The sender says no to each. Those denials count, and after three answers the set has narrowed to a common cold or asthma. The case drops to a moderate level and, because the question budget could not settle it on one condition, it is passed to the health worker's queue with the two remaining possibilities and the answers given.
+
+Most messages need less work than that. A mild complaint that points to one condition commits on the first pass with no questions. Had the message reported a danger sign, the override would have set the case to emergency straight away; routing would then look for the fastest-reachable facility with a doctor on duty around the clock and emergency care, and the handoff summary would go with it. If follow-up cannot settle a case within its budget, the system keeps its cautious label and defers the case to the health worker. Messages about a child under five take the separate danger-sign path of Section 4.2: if a sign such as inability to drink has not been asked about, the system asks for it before deciding, and a ``no'' to ``is the child able to drink?'' sets the case to emergency. We describe that path for completeness; the evaluation below covers the adult path only.
+
+\section{Evaluation}
+
+We test how the framework handles its own uncertainty on a demonstration benchmark of 304 symptom--condition cases covering 41 conditions; 142 cases are urgent and 162 routine. We treat the benchmark as a controlled sandbox where the framework's behaviour can be watched without real-world confounders. Clinical validation is future work (Section 8). Each case reaches the system as the few symptoms a person would actually mention, with the full case kept back as ground truth. All results are out-of-sample: the classifier is retrained in five folds and never sees the cases it is scored on, and for the shipped system its conformal threshold is fitted on the training folds as well. Follow-up answers are simulated: each question is answered yes or no from the held-out case's full symptom list.
+
+Table 2 sets the framework against the two obvious alternatives, prompting the model directly and a plain best-guess classifier, on the properties this section measures. The findings then answer the research questions in turn: RQ1 (the model's language ability is used and its judgement is not), RQ2 (the system represents its uncertainty and acts on it), and RQ3 (it extends without disturbing the decision).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{What each approach provides ($\checkmark$ yes, \ding{55} no). The bound row refers to the 10\% error level of Section 4.2; the framework's measured under-call rate of 4.9\% is within it. Measured differences follow.}
+  \label{tab:2}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.419\linewidth}>{\centering\arraybackslash}p{0.157\linewidth}>{\centering\arraybackslash}p{0.170\linewidth}>{\centering\arraybackslash}p{0.144\linewidth}}
+    \toprule
+    \textbf{Property} & \textbf{Prompted model} & \textbf{Plain classifier} & \textbf{Framework} \\
+    \midrule
+    Reads code-mixed free text & $\checkmark$ & \ding{55} & $\checkmark$ \\
+    Holds uncertainty as a set & \ding{55} & \ding{55} & $\checkmark$ \\
+    Can decline to decide (abstain or defer) & \ding{55} & \ding{55} & $\checkmark$ \\
+    Asks a targeted follow-up question & \ding{55} & \ding{55} & $\checkmark$ \\
+    Keeps under-calls within a stated bound & \ding{55} & \ding{55} & $\checkmark$ \\
+    Decision is deterministic and auditable & \ding{55} & $\checkmark$ & $\checkmark$ \\
+    Takes new capabilities without core changes & \ding{55} & \ding{55} & $\checkmark$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{A prompted model alone is not enough (RQ1).} We asked the language model directly for an urgency level, with a safety instruction in the prompt. It piled onto one answer, labelling 251 of the 304 cases ``severe''. It under-called one urgent case in six and over-called most routine ones (Table 3, Figures 9 and 10). Every response was well-formed; the failure was in the decision. That is why the model is confined to reading.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.77\linewidth]{figures/fig8_naive.pdf}
+  \caption{Asked to decide, a prompted model collapses onto one answer, which is both unsafe and uninformative.}
+  \label{fig:9}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{A prompted model alone versus the full framework, on the same cases.}
+  \label{tab:3}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.562\linewidth}>{\centering\arraybackslash}p{0.174\linewidth}>{\centering\arraybackslash}p{0.174\linewidth}}
+    \toprule
+    \textbf{System} & \textbf{under-call $\downarrow$} & \textbf{over-call $\downarrow$} \\
+    \midrule
+    Prompted model alone (with a safety instruction) & 0.169 & 0.827 \\
+    The framework (shipped, with follow-up) & 0.049 & 0.049 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/chartD.pdf}
+  \caption{The prompted model against the shipped framework on the same 304 cases: under-calls 16.9\% against 4.9\%, over-calls 82.7\% against 4.9\%.}
+  \label{fig:10}
+\end{figure}
+
+\textbf{Dependability builds up one element at a time (RQ2).} Adding the framework's elements one by one shows where the dependability comes from (Table 4, Figures 11 and 12). A structured decision removes most of the prompted model's error. The ability to abstain, on its own, changes neither rate: it produces the set of plausible conditions the next elements act on. Weighting emergencies within that set removes some under-calls. Labelling an uncertain case by its most serious possibility removes the remaining under-calls, but over-calls rise. Active follow-up then wins most of those back. The low under-call rate follows from the design. An uncertain case is labelled by its most serious possibility, so an urgent case is under-called only when its true condition falls outside the set, and the decision gate limits how often that happens. With the gate's threshold fitted on the whole benchmark, cautious labelling alone gets under-calls to zero and 2.1\% remains after follow-up. Fitted on training folds only, as a deployed system would be, the shipped code under-calls 2.1\% of urgent cases before follow-up and 4.9\% after it. Denials are not part of the data the gate was calibrated on, so after follow-up the bound is approximate; we checked it empirically instead of assuming it, and 4.9\% sits inside the 10\% level.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Building the framework one element at a time. Each row adds one element to the row above; the last row is the full framework run through the shipped code with its threshold fitted on training folds only.}
+  \label{tab:4}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.562\linewidth}>{\centering\arraybackslash}p{0.174\linewidth}>{\centering\arraybackslash}p{0.174\linewidth}}
+    \toprule
+    \textbf{Configuration} & \textbf{under-call $\downarrow$} & \textbf{over-call $\downarrow$} \\
+    \midrule
+    Prompted model alone & 0.169 & 0.827 \\
+    + structured decision & 0.092 & 0.068 \\
+    + ability to abstain & 0.092 & 0.068 \\
+    + weighting of emergencies within the set & 0.063 & 0.068 \\
+    + cautious labelling of uncertain cases & 0.000 & 0.216 \\
+    + active follow-up (full framework) & 0.021 & 0.056 \\
+    shipped code, threshold fitted on training folds only & 0.049 & 0.049 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/chartA.pdf}
+  \caption{Error at each build-up step. Over-call drops once structure replaces the model, rises when cautious labelling takes under-call to zero, and comes back down with active follow-up. Abstaining alone (C2) changes neither rate; C6 is the shipped code with held-out calibration.}
+  \label{fig:11}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.83\linewidth]{figures/chartB.pdf}
+  \caption{The same configurations plotted as under-call against over-call. The ideal corner has neither; active follow-up moves the full system close to it, and with held-out calibration (C6) the shipped system sits slightly higher on under-call.}
+  \label{fig:12}
+\end{figure}
+
+\textbf{Active follow-up resolves uncertainty cheaply (RQ2).} The question exchange is where the framework gets its precision back without giving up safety. With denials counted as evidence, choosing the most informative question resolves 74.8\% of initially uncertain cases to a single condition after 2.15 questions on average (67.0\% end at the correct one), clearly ahead of simpler ways of choosing when all are compared under one protocol (Table 5, Figure 13). Run through the shipped code, it resolves 83.1\% in 1.9 questions (67.5\% at the correct one). In the shipped system this means over-calls fall from 17.9\% to 4.9\%, since resolved cases no longer need a cautious label, while under-calls stay within the bound. Denials matter a great deal here. When we let only ``yes'' answers count, the same question policy resolved just 19.4\% of uncertain cases, worse than asking at random (29.1\%).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Active follow-up. ``Resolved'' is the fraction of initially uncertain cases ending at a single condition. The first three rows compare policies under one protocol (threshold fitted on the whole benchmark); the last row is the shipped code with the threshold fitted on training folds only.}
+  \label{tab:5}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.372\linewidth}>{\centering\arraybackslash}p{0.159\linewidth}>{\centering\arraybackslash}p{0.199\linewidth}>{\centering\arraybackslash}p{0.159\linewidth}}
+    \toprule
+    \textbf{Question policy} & \textbf{Resolved} & \textbf{Mean questions} & \textbf{over-call $\downarrow$} \\
+    \midrule
+    Most-frequent symptom & 0.427 & 2.62 & 0.105 \\
+    Random useful symptom & 0.583 & 2.45 & 0.086 \\
+    Most-informative symptom (ours) & \textbf{0.748} & \textbf{2.15} & \textbf{0.056} \\
+    Most-informative, as shipped (held-out threshold) & \textbf{0.831} & \textbf{1.93} & \textbf{0.049} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/chartC.pdf}
+  \caption{Question-selection policies. The most informative question resolves far more uncertain cases than the simpler strategies, at the lowest over-call.}
+  \label{fig:13}
+\end{figure}
+
+\textbf{The decision survives real lay language (RQ1).} We also ran the system end to end from written messages instead of clean symptom lists, including messages rewritten the way caregivers actually phrase things, in English mixed with a regional language. Before follow-up, under-calls stayed at zero and reading real language cost almost no over-call against the same cases given as clean symptom lists; with follow-up added, under-call was 3.5\% on clean messages and 7.8\% on lay, code-mixed ones, inside the 10\% bound (Appendix B). The same message sent repeatedly always got the same decision. Different phrasings of the same content got the same decision 70\% of the time, which is the weakest number in this evaluation and the main thing we would work on next. No hedged reply to a follow-up question was ever taken as an answer, and no reply was read as its opposite.
+
+\textbf{The design extends cleanly (RQ3).} The surveillance capability of Section 4.5 went in through the shared record with no change to the decision path and no dependence on the decision logic (Table 1). On a demonstration stream with one injected outbreak it raised one alert, for the right cluster, and on a flat stream it raised none. Across 540 synthetic streams it detected every cluster of eight or more extra cases, while its false alarms grew with background noise, from 0.7\% to 30.0\% per village-week. When it alerts it acts through its tools, and it does not repeat an alert it has already sent. Others can build on the framework; it is not a single fixed application.
+
+\section{Design insights and reflections}
+
+\textbf{The safety result comes from the plainest rule.} The element that carries the under-call result is about as simple as they come: label an uncertain case by its most serious remaining possibility. Our takeaway is that in a composed system a guarantee should be traced to the exact rule that produces it, and that rule is often the simplest one in the system.
+
+\textbf{Measure the whole, not the parts.} A question policy and a decision method can each be sound and still work badly together if one breaks an assumption the other relies on. We saw exactly this: our question selector reasons about what a ``no'' would tell it, but the first version of the classifier ignored denials, and the pair did worse than random questioning until we fixed the mismatch. Only measuring the composed loop showed it. The same held for our evaluation: re-running the follow-up loop through the code that ships, with every threshold fitted on held-out data, moved the residual under-call from 2.1\% to 4.9\%. An evaluation harness must exercise the shipped code, not a copy of it. We therefore treat the joint behaviour of the modules as the thing to design and evaluate.
+
+\textbf{The model is a reader, not a decider.} The evaluation makes the split concrete. The language model reads messy, code-mixed text well and decides urgency badly. Giving it only the first job, and giving deterministic logic the second, plays each to its strength. We would carry this principle to other high-stakes tasks where language is the front door.
+
+\textbf{Inspiration from AI literacy.} The roles in the framework also echo the AI Literacy Framework (AILit) of the European Commission and the OECD [23], which describes four domains of AI literacy: engaging with AI, creating with AI, managing AI and designing AI. AILit is written for learners, but its domains read naturally as a description of what the people around a triage system need, and of what the system should make easy for them. \emph{Engaging with AI} means judging what an AI produces. The health worker sees the symptoms the model read, including those reported as absent, and the conditions still plausible, so the model's reading can be checked rather than taken on trust. \emph{Managing AI} means deciding when to rely on it. The framework builds this in by letting the model read but never decide, and by handing unresolved cases to a person. \emph{Creating with AI} appears in the follow-up exchange, where the logic chooses each question and the model phrases it in the caller's own language. \emph{Designing AI} is the subject of this paper: choosing where an unreliable component may act and where it may not. AILit's cross-cutting skills of critical thinking and communication describe what the health worker brings to this partnership, and training health workers to read the system's uncertainty would be part of any deployment.
+
+\section{Future work}
+
+\textbf{Validation and engineering.} The framework has been tested on a benchmark, not on patients, and its urgency levels are a demonstration scale. The first step is to anchor them to a recognised clinical standard such as the Emergency Severity Index [10], with clinicians involved, and to validate on real presentations. The paediatric path also needs its own evaluation and a fuller rule set. On the engineering side, the system can already send a question but cannot yet wait for an incoming SMS or voice reply; a live messaging channel belongs behind the existing interface. Routing should move from offline distance estimates to real road networks, for which an adapter already exists. Automatic fallback when the local model is unavailable is missing, and the surveillance module should be evaluated on real case streams.
+
+\textbf{Graceful degradation on weak networks.} Many of the people the framework serves reach it over weak 2G, 3G or patchy 4G connections, where data drops, messages arrive late and calls break up. The framework should keep working, and stay safe, as the connection gets worse. Part of this comes from the design already: the language model and the decision logic run locally, so triage itself needs no internet connection, and the services that do need one have offline fallbacks, the model's own reading of code-mixed text in place of translation and the offline distance estimate in place of road routing. The rest is future work on the channel. Each exchange should stay small, one short question per message worded to fit a single SMS, so that it gets through when mobile data does not. The channel should step down from a data connection to plain SMS, and from SMS to a voice call, as the network weakens. A reply that arrives late should still be matched to the right case, and a reply that never arrives should not leave a case waiting: after a set time the case keeps its current, most cautious urgency level and goes to the health worker, as an unanswered question does today. Cases recorded while the connection is down should be kept on the device and sent to the shared record when it returns. The rule throughout is that a weaker network may slow the exchange or hand the case to a person sooner, but it may never lower an urgency level, and the health worker should see when a case was settled with replies missing.
+
+\textbf{Connecting hospitals and patients by drone.} For many villages the hardest part of care is not knowing what to do but getting what is needed to do it. A patient may need medicine the village does not stock, and the nearest facility may be hours away by road. Drone delivery already works in settings like these: in western Kenya, Zipline drones deliver vaccines, blood products and HIV medicines to health facilities in Kisumu, Homa Bay, Nyamira and Kericho counties, health workers order by text message, and vaccines that once cost nurses a two-hour return trip by motorbike can arrive about ten minutes after the request [24, 25]. In a natural extension, the routing module, after choosing a facility, can also request delivery of supplies to the village by drone. A clinician at the facility reviews the case summary the system already produces and approves the supplies. The drone carries them to the health worker, who treats the patient under the clinician's remote guidance and records the outcome back into the shared case record. The framework would then not only tell people where to go but also bring care to them when going is not possible. The surveillance module could use the same channel to send supplies ahead to a village where an outbreak is building, such as oral rehydration salts for a cluster of diarrhoeal cases. Like surveillance, this capability would read the shared record and leave the urgency decision untouched. It also brings requirements outside software: aviation and drug-handling regulations, clinician sign-off for every dispatch, a clear rule for which cases qualify, and the cold-chain and payload limits of the aircraft.
+
+\textbf{Toward precision medicine.} Precision medicine is often summarised by five Ps: personalised, predictive, preventive, participatory and population-based. Our framework works at the first step of care, deciding how urgently a person needs help, and today it uses no genetic or molecular data and chooses no treatments. Each of the five Ps nevertheless points to a direction in which the framework can grow, and in each case it already holds a starting point.
+
+\emph{Personalised (or precision).} Precision medicine matches treatments, drug choices and doses to a person's unique biology, biomarkers and lifestyle. The framework already tailors the urgency decision to the individual: the age band selects the decision path, the person's own reported and denied symptoms shape the set of plausible conditions, and the follow-up questions are chosen for that person's remaining uncertainty. The next step is to add what a health worker would know about the person, such as past illnesses, known conditions like diabetes or pregnancy, and current medicines, and in time to link the urgency decision to treatment guidance that a clinician confirms.
+
+\emph{Predictive.} Predictive medicine uses genetic, molecular and clinical data to estimate who is at higher risk of specific diseases or how they will respond to therapy. The decision module already estimates which conditions are plausible and bounds how often an urgent case is missed, and the prioritisation score estimates which cases are most likely to deteriorate. Moving further means recalibrating these estimates on outcome data from the population the system serves, and adding validated clinical risk scores and, where available, measurements such as temperature or oxygen saturation.
+
+\emph{Preventive.} Preventive medicine focuses on stopping disease before it starts or catching early shifts through targeted screening and lifestyle changes. The framework targets the delay at home that turns a treatable illness into an emergency, and the surveillance module warns of local clusters early. It could go further with follow-up reminders after a decision, screening prompts for people at higher risk, and supplies sent ahead of an outbreak through the drone channel described above.
+
+\emph{Participatory.} Participatory medicine treats patients as active partners in their care, supported by shared decisions, health tracking and everyday habits. The caller already takes part in the decision: they answer in their own language, their denials count, and a case the system cannot settle goes to their own health worker. A patient-held record of past triage and outcomes, and plain-language advice they can act on at home, would make that partnership continuous rather than a single exchange.
+
+\emph{Population-based.} Population-based medicine uses large-scale health and genomic data across groups to spot patterns, refine risk models and improve care delivery for broader communities. Every triaged case already enters the shared record that the surveillance module reads across villages. Linked to district health data and run on real case streams, the same record could refine the models that individual decisions rely on and show where services are most needed.
+
+Taken together, these steps describe a direction for the framework rather than a change of purpose: from triage at the point of first contact toward precision medicine for communities that have little access to it. The design principle stays the same throughout. New data improves the evidence the decision logic receives, while the urgency decision itself remains deterministic and auditable. Each of these is a change at an existing seam of the framework, which is why we built it this way.
+
+\section{Related work}
+
+\textbf{Symptom checkers and language models in triage.} Symptom checkers have been audited against clinicians for over a decade; one widely cited audit found them right about half the time and consistently risk-averse [11]. Our prompted model shows a similar collapse onto a cautious answer, while still missing one urgent case in six. Machine-learning triage can beat standard acuity scales [17], and large language models do well on tests of medical knowledge [15, 16]. The hard part is turning that knowledge into a calibrated decision someone can audit. We do not argue that language models should stay out of triage; we argue they should read, and leave the deciding to something else.
+
+\textbf{Selective prediction and set-valued decisions.} Letting a classifier abstain goes back to the reject option [6], which has a modern form for neural networks [7]. Conformal prediction [4, 5] gives set-valued predictions with a distribution-free guarantee, and the least-ambiguous-set construction we use is due to Sadinle et al. [3]. We add no new method. What we add is a way of \emph{acting} on the size of the set, used as a design rule for triage.
+
+\textbf{Multi-criteria prioritisation.} The Analytic Hierarchy Process [8] is a standard multi-criteria method. We use it only to order cases inside an urgency level, with weights derived from pairwise comparisons.
+
+\textbf{Structuring language-model systems.} Placing a language model behind a typed boundary with deterministic logic on each side is established engineering practice. A separate line of work gives the model agency instead, letting it reason, act or call tools [18, 19, 20]. Our contribution is a worked account, for one real use case, of where the dependability actually comes from, together with an architecture that can be reused and extended.
+
+\section{Conclusion}
+
+A small language model reads a code-mixed health message well and cannot be trusted to decide what to do about it. The framework keeps the model on the first job and builds deterministic structure for the second: a shared case record that keeps ``absent'' apart from ``unknown'', a decision that may abstain, cautious labelling that turns uncertainty into a safe urgency level, and a follow-up loop that asks one question when unsure and then decides again. In agentic terms, the system senses a case, decides whether it knows enough, and acts by committing, asking or deferring, with every choice made by inspectable logic. On a demonstration benchmark it under-calls 4.9\% of urgent cases against the prompted model's 16.9\%, settles most uncertain cases in under two questions, and took a new capability without any change to the decision path. In terms of the research questions, it uses only the model's language ability (RQ1), represents and acts on its own uncertainty (RQ2), and grows at its seams (RQ3). The benchmark is a demonstration and the next step is a clinician. We offer the framework as a practical, extensible basis for AI-assisted triage in low-resource settings, where the missing first step toward care is the gap SDG 3's universal health coverage target is meant to close [12].
+
+\begin{thebibliography}{99}
+
+\bibitem{ref1} World Health Organization and World Bank. Tracking Universal Health Coverage: 2023 Global Monitoring Report. World Health Organization and World Bank, Geneva, 2023.
+
+\bibitem{ref2} S. Thaddeus and D. Maine. Too far to walk: maternal mortality in context. Social Science \& Medicine, 38(8):1091--1110, 1994.
+
+\bibitem{ref3} M. Sadinle, J. Lei, and L. Wasserman. Least ambiguous set-valued classifiers with bounded error levels. Journal of the American Statistical Association, 114(525):223--234, 2019.
+
+\bibitem{ref4} V. Vovk, A. Gammerman, and G. Shafer. Algorithmic Learning in a Random World. Springer, 2005.
+
+\bibitem{ref5} A. N. Angelopoulos and S. Bates. A gentle introduction to conformal prediction and distribution-free uncertainty quantification. arXiv:2107.07511, 2021.
+
+\bibitem{ref6} C. K. Chow. On optimum recognition error and reject tradeoff. IEEE Transactions on Information Theory, 16(1):41--46, 1970.
+
+\bibitem{ref7} Y. Geifman and R. El-Yaniv. Selective classification for deep neural networks. In Advances in Neural Information Processing Systems 30, 2017.
+
+\bibitem{ref8} T. L. Saaty. The Analytic Hierarchy Process. McGraw-Hill, 1980.
+
+\bibitem{ref9} World Health Organization. Integrated Management of Childhood Illness: Chart Booklet. WHO, Geneva, 2014.
+
+\bibitem{ref10} N. Gilboy, P. Tanabe, D. Travers, and A. M. Rosenau. Emergency Severity Index (ESI): A Triage Tool for Emergency Department Care, Version 4. AHRQ, 2012.
+
+\bibitem{ref11} H. L. Semigran, J. A. Linder, C. Gidengil, and A. Mehrotra. Evaluation of symptom checkers for self diagnosis and triage: audit study. BMJ, 351:h3480, 2015.
+
+\bibitem{ref12} United Nations General Assembly. Transforming our World: the 2030 Agenda for Sustainable Development. Resolution A/RES/70/1, 2015.
+
+\bibitem{ref13} World Health Organization. WHO Guideline: Recommendations on Digital Interventions for Health System Strengthening. WHO, Geneva, 2019.
+
+\bibitem{ref14} S. Lewin, S. Munabi-Babigumira, C. Glenton, et al. Lay health workers in primary and community health care for maternal and child health and the management of infectious diseases. Cochrane Database of Systematic Reviews, (3):CD004015, 2010.
+
+\bibitem{ref15} K. Singhal, S. Azizi, T. Tu, et al. Large language models encode clinical knowledge. Nature, 620(7972):172--180, 2023.
+
+\bibitem{ref16} A. J. Thirunavukarasu, D. S. J. Ting, K. Elangovan, L. Gutierrez, T. F. Tan, and D. S. W. Ting. Large language models in medicine. Nature Medicine, 29(8):1930--1940, 2023.
+
+\bibitem{ref17} S. Levin, M. Toerper, E. Hamrock, et al. Machine-learning-based electronic triage more accurately differentiates patients with respect to clinical outcomes compared with the Emergency Severity Index. Annals of Emergency Medicine, 71(5):565--574, 2018.
+
+\bibitem{ref18} S. Yao, J. Zhao, D. Yu, N. Du, I. Shafran, K. Narasimhan, and Y. Cao. ReAct: Synergizing reasoning and acting in language models. In International Conference on Learning Representations, 2023.
+
+\bibitem{ref19} T. Schick, J. Dwivedi-Yu, R. Dess\`{\i}, et al. Toolformer: Language models can teach themselves to use tools. arXiv:2302.04761, 2023.
+
+\bibitem{ref20} L. Wang, C. Ma, X. Feng, et al. A survey on large language model based autonomous agents. Frontiers of Computer Science, 18(6):186345, 2024.
+
+\bibitem{ref21} N. Reimers and I. Gurevych. Making monolingual sentence embeddings multilingual using knowledge distillation. In Proceedings of EMNLP, pages 4512--4525, 2020.
+
+\bibitem{ref22} S. Khanuja, S. Dandapat, A. Srinivasan, S. Sitaram, and M. Choudhury. GLUECoS: An evaluation benchmark for code-switched NLP. In Proceedings of ACL, pages 3575--3585, 2020.
+
+\bibitem{ref23} European Commission and OECD. Empowering Learners for the Age of AI: An AI Literacy Framework for Primary and Secondary Education. Review draft, 2025.
+
+\bibitem{ref24} J. Maina. Zipline drones wing vaccines to malaria-prone western Kenya. Gavi VaccinesWork, 12 August 2024.
+
+\bibitem{ref25} M. Clement. How drone delivery is transforming HIV care distribution in Kenya. Elton John AIDS Foundation, 20 July 2023.
+
+\end{thebibliography}
+
+\clearpage
+\appendix
+\renewcommand{\thesection}{Appendix \Alph{section}}
+\setcounter{table}{0}
+\renewcommand{\thetable}{A\arabic{table}}
+
+\section{Sensitivity of the decision gate}
+
+The decision module has one free setting, the error level of the conformal gate, which trades caution against commitment. Table A1 varies it. These figures isolate the gate before active follow-up, as in the cautious-labelling row of Table 4; the shipped system adds follow-up and gives the 4.9\% of Table 3. At every setting the under-call rate stays within the chosen error level, though it is not always zero. We keep 10\% as a conventional value fixed in advance. One cost of that choice should be stated: at 10\%, 33.9\% of decisions fall back to the full list of candidates because the conformal set comes back empty, and the cautious label then applies to that list. A setting of 1\% avoids the fallback but only by making the gate admit almost every candidate, so we report both instead of tuning the number away.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Varying the gate's error level, before follow-up. Under-call stays within the chosen level throughout; ``falls back'' is the fraction of cases where no condition cleared the threshold.}
+  \label{tab:A1}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.217\linewidth}>{\centering\arraybackslash}p{0.163\linewidth}>{\centering\arraybackslash}p{0.163\linewidth}>{\centering\arraybackslash}p{0.163\linewidth}>{\centering\arraybackslash}p{0.163\linewidth}}
+    \toprule
+    Error level & \textbf{under-call} & \textbf{over-call} & \textbf{commits} & \textbf{falls back} \\
+    \midrule
+    0.01 & 0.000 & 0.173 & 0.69 & 0.00 \\
+    0.02 & 0.007 & 0.142 & 0.74 & 0.00 \\
+    0.05 & 0.028 & 0.124 & 0.81 & 0.13 \\
+    0.10 (shipped) & 0.000 & 0.216 & 0.66 & 0.34 \\
+    0.20 & 0.000 & 0.265 & 0.58 & 0.42 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{End to end, from real messages}
+
+Table A2 runs the whole framework from written messages instead of clean symptom lists. The lay set is messages rewritten as caregivers phrase them, mixing English with a regional language. Before follow-up the gate's safety behaviour survives real extraction, and reading real language costs almost no precision against the same cases given as clean symptom lists. With follow-up, under-call rises but stays within the 10\% bound. The lay set is small (83 messages, 19 of them routine) and limited to cases with a labelled lay phrasing for every symptom, so it is not a random sample and its rates should be read as indicative.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{The framework run end to end from messages (simulated follow-up answers, thresholds fitted on training folds).}
+  \label{tab:A2}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.301\linewidth}>{\centering\arraybackslash}p{0.249\linewidth}>{\centering\arraybackslash}p{0.157\linewidth}>{\centering\arraybackslash}p{0.183\linewidth}}
+    \toprule
+    \textbf{Input} & symptoms read correctly & \textbf{under-call} & \textbf{over-call} \\
+    \midrule
+    clean English, n=304 & 0.99 & 0.000 & 0.210 \\
+    clean English, with follow-up & 0.99 & 0.035 & 0.086 \\
+    lay, code-mixed, n=83 & 0.95 & 0.000 & 0.790 \\
+    lay, code-mixed, with follow-up & 0.95 & 0.078 & 0.368 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\end{document}
