@@ -8,6 +8,7 @@
 \usepackage{pifont}         % \ding{55}
 \usepackage{booktabs}
 \usepackage{array}
+\usepackage[hyphens]{url}
 
 % The text refers to "Section 4.2", "Table 4", "Table A1": keep arabic numbering
 % (IEEE's default is roman) so every in-text reference stays correct.
@@ -17,7 +18,7 @@
 
 \title{\LARGE \bf An Agentic AI Framework for Health Triage in Low-Resource Settings}
 
-\author{Dr. Padmanabhan Seshaiyer$^{1}$, Harisri Sanjivan S$^{2}$, Varun V$^{3}$, Rishi Kumar$^{4}$ and Surya Thangaraju$^{5}$\thanks{$^{1}$Dr. Padmanabhan Seshaiyer: Professor and Director, George Mason University, {\tt\small pseshaiy@gmu.edu} $^{2}$Harisri Sanjivan S: Software Engineer, Winter Inc, {\tt\small harisri.sanjivan@peerislands.io} $^{3}$Varun V: Forward Deployed Engineer, 1hat, {\tt\small vvarun106@gmail.com} $^{4}$Rishi Kumar: Forward Deployed Engineer, TH Solutions, {\tt\small rishikummar10@gmail.com} $^{5}$Surya Thangaraju: University of Pennsylvania, {\tt\small suryat@engineering.upenn.edu}}}
+\author{Harisri Sanjivan S$^{1}$, Varun V$^{2}$, Surya Thangaraju$^{3}$, Rishi Kumar$^{4}$ and Dr. Padmanabhan Seshaiyer$^{5}$\thanks{$^{1}$Harisri Sanjivan S: Software Engineer, Winter Inc, {\tt\small harisri.sanjivan@peerislands.io} $^{2}$Varun V: Forward Deployed Engineer, 1hat, {\tt\small vvarun106@gmail.com} $^{3}$Surya Thangaraju: University of Pennsylvania, {\tt\small suryat@engineering.upenn.edu} $^{4}$Rishi Kumar: Forward Deployed Engineer, TH Solutions, {\tt\small rishikummar10@gmail.com} $^{5}$Dr. Padmanabhan Seshaiyer: Professor and Director, George Mason University, {\tt\small pseshaiy@gmu.edu}}}
 
 \begin{document}
 \maketitle
@@ -314,6 +315,23 @@ Table 2 sets the framework against the two obvious alternatives, prompting the m
 
 \textbf{The decision survives real lay language (RQ1).} We also ran the system end to end from written messages instead of clean symptom lists, including messages rewritten the way caregivers actually phrase things, in English mixed with a regional language. Before follow-up, under-calls stayed at zero and reading real language cost almost no over-call against the same cases given as clean symptom lists; with follow-up added, under-call was 3.5\% on clean messages and 7.8\% on lay, code-mixed ones, inside the 10\% bound (Appendix B). The same message sent repeatedly always got the same decision. Different phrasings of the same content got the same decision 70\% of the time, which is the weakest number in this evaluation and the main thing we would work on next. No hedged reply to a follow-up question was ever taken as an answer, and no reply was read as its opposite.
 
+\textbf{In standard terms.} Table 6 puts the full framework in the usual measures, on the benchmark and on a second set of 100 test messages written from the same 41 conditions and run end to end through the language model. The urgency level is right in 94\% and 86\% of cases and the condition in 91\% and 96\%, and no urgent message in the second set was placed below its level. The confusion matrix and the per-level measures are in Appendix C (Tables A3 and A4).
+
+\begin{table*}[t]
+  \centering
+  \footnotesize
+  \caption{The full framework in standard terms (F\textsubscript{1} averaged over the four urgency levels; details in Appendix C).}
+  \label{tab:6}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.248\linewidth}>{\centering\arraybackslash}p{0.155\linewidth}>{\centering\arraybackslash}p{0.133\linewidth}>{\centering\arraybackslash}p{0.173\linewidth}>{\centering\arraybackslash}p{0.160\linewidth}}
+    \toprule
+     & \textbf{Urgency right} & \textbf{F\textsubscript{1}} & \textbf{Condition right} & \textbf{Under-call} \\
+    \midrule
+    Benchmark (n = 304) & 0.94 & 0.88 & 0.91 & 4.9\% \\
+    Test messages (n = 100) & 0.86 & 0.87 & 0.96 & 0\% \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
 \textbf{The design extends cleanly (RQ3).} The surveillance capability of Section 4.5 went in through the shared record with no change to the decision path and no dependence on the decision logic (Table 1). On a demonstration stream with one injected outbreak it raised one alert, for the right cluster, and on a flat stream it raised none. Across 540 synthetic streams it detected every cluster of eight or more extra cases, while its false alarms grew with background noise, from 0.7\% to 30.0\% per village-week. When it alerts it acts through its tools, and it does not repeat an alert it has already sent. Others can build on the framework; it is not a single fixed application.
 
 \section{Design insights and reflections}
@@ -361,6 +379,12 @@ Taken together, these steps describe a direction for the framework rather than a
 \section{Conclusion}
 
 A small language model reads a code-mixed health message well and cannot be trusted to decide what to do about it. The framework keeps the model on the first job and builds deterministic structure for the second: a shared case record that keeps ``absent'' apart from ``unknown'', a decision that may abstain, cautious labelling that turns uncertainty into a safe urgency level, and a follow-up loop that asks one question when unsure and then decides again. In agentic terms, the system senses a case, decides whether it knows enough, and acts by committing, asking or deferring, with every choice made by inspectable logic. On a demonstration benchmark it under-calls 4.9\% of urgent cases against the prompted model's 16.9\%, settles most uncertain cases in under two questions, and took a new capability without any change to the decision path. In terms of the research questions, it uses only the model's language ability (RQ1), represents and acts on its own uncertainty (RQ2), and grows at its seams (RQ3). The benchmark is a demonstration and the next step is a clinician. We offer the framework as a practical, extensible basis for AI-assisted triage in low-resource settings, where the missing first step toward care is the gap SDG 3's universal health coverage target is meant to close [12].
+
+\section*{Code and data availability}
+
+The implementation of the framework, its test suite, the evaluation scripts and the data files used in this paper are openly available at
+
+{\footnotesize\url{https://github.com/Rishii-10/Agentic-AI-Framework-for-Health-Triage-in-Low-Resource-Settings}}
 
 \begin{thebibliography}{99}
 
@@ -416,12 +440,10 @@ A small language model reads a code-mixed health message well and cannot be trus
 
 \end{thebibliography}
 
-\appendix
-\renewcommand{\thesection}{Appendix \Alph{section}}
 \setcounter{table}{0}
 \renewcommand{\thetable}{A\arabic{table}}
 
-\section{Sensitivity of the decision gate}
+\section*{Appendix A: Sensitivity of the decision gate}
 
 The decision module has one free setting, the error level of the conformal gate, which trades caution against commitment. Table A1 varies it. These figures isolate the gate before active follow-up, as in the cautious-labelling row of Table 4; the shipped system adds follow-up and gives the 4.9\% of Table 3. At every setting the under-call rate stays within the chosen error level, though it is not always zero. We keep 10\% as a conventional value fixed in advance. One cost of that choice should be stated: at 10\%, 33.9\% of decisions fall back to the full list of candidates because the conformal set comes back empty, and the cautious label then applies to that list. A setting of 1\% avoids the fallback but only by making the gate admit almost every candidate, so we report both instead of tuning the number away.
 
@@ -443,7 +465,7 @@ The decision module has one free setting, the error level of the conformal gate,
   \end{tabular}
 \end{table*}
 
-\section{End to end, from real messages}
+\section*{Appendix B: End to end, from real messages}
 
 Table A2 runs the whole framework from written messages instead of clean symptom lists. The lay set is messages rewritten as caregivers phrase them, mixing English with a regional language. Before follow-up the gate's safety behaviour survives real extraction, and reading real language costs almost no precision against the same cases given as clean symptom lists. With follow-up, under-call rises but stays within the 10\% bound. The lay set is small (83 messages, 19 of them routine) and limited to cases with a labelled lay phrasing for every symptom, so it is not a random sample and its rates should be read as indicative.
 
@@ -460,6 +482,51 @@ Table A2 runs the whole framework from written messages instead of clean symptom
     clean English, with follow-up & 0.99 & 0.035 & 0.086 \\
     lay, code-mixed, n=83 & 0.95 & 0.000 & 0.790 \\
     lay, code-mixed, with follow-up & 0.95 & 0.078 & 0.368 \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+\section*{Appendix C: Standard classification measures}
+
+Table 6 in Section 6 summarises the full framework in standard terms; this appendix gives the detail. Table A3 is the confusion matrix of urgency levels, and Table A4 the full set of measures. The benchmark columns use the protocol of Section 6 (held-out profiles, thresholds fitted on training folds, follow-up included), so their under- and over-call match the 4.9\% and 4.9\% reported there. The second set is 100 test messages, 25 per urgency level, written from a one-row-per-condition profile of the same 41 conditions and run end to end through the language model, as the application runs. Because it draws on the same conditions, it checks that the working system behaves as intended rather than how it generalises. No urgent case was placed below its level on either set. Most over-calls on the second set came from the language model reading a plain mention of vomiting as the danger sign ``vomits everything'', which escalates a case; this errs on the side of caution.
+
+\begin{table*}[t]
+  \centering
+  \footnotesize
+  \caption{Confusion matrix of urgency levels for the full framework (rows: true level; columns: level given; ``review'': handed to the health worker without a level).}
+  \label{tab:A3}
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.107\linewidth}>{\centering\arraybackslash}p{0.064\linewidth}>{\centering\arraybackslash}p{0.064\linewidth}>{\centering\arraybackslash}p{0.064\linewidth}>{\centering\arraybackslash}p{0.064\linewidth}>{\centering\arraybackslash}p{0.064\linewidth}>{\centering\arraybackslash}p{0.064\linewidth}>{\centering\arraybackslash}p{0.064\linewidth}>{\centering\arraybackslash}p{0.064\linewidth}>{\centering\arraybackslash}p{0.064\linewidth}>{\centering\arraybackslash}p{0.064\linewidth}}
+    \toprule
+     & \multicolumn{5}{c}{\textbf{Benchmark (n = 304)}} & \multicolumn{5}{c}{\textbf{Test messages (n = 100)}} \\
+    \cmidrule(lr){2-6}\cmidrule(lr){7-11}
+    \textbf{True level} & \textbf{Emerg.} & \textbf{Severe} & \textbf{Mod.} & \textbf{Mild} & \textbf{Review} & \textbf{Emerg.} & \textbf{Severe} & \textbf{Mod.} & \textbf{Mild} & \textbf{Review} \\
+    \midrule
+    Emergency & \textbf{6} & 2 & 2 & 0 & 0 & \textbf{25} & 0 & 0 & 0 & 0 \\
+    Severe & 1 & \textbf{128} & 2 & 1 & 0 & 9 & \textbf{16} & 0 & 0 & 0 \\
+    Moderate & 0 & 6 & \textbf{124} & 1 & 0 & 4 & 0 & \textbf{20} & 0 & 1 \\
+    Mild & 0 & 1 & 1 & \textbf{28} & 1 & 0 & 0 & 0 & \textbf{25} & 0 \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \footnotesize
+  \caption{Standard measures for the full framework. Precision, recall and F\textsubscript{1} are averaged over the four urgency levels.}
+  \label{tab:A4}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.399\linewidth}>{\centering\arraybackslash}p{0.256\linewidth}>{\centering\arraybackslash}p{0.256\linewidth}}
+    \toprule
+    \textbf{Measure} & \textbf{Benchmark (n = 304)} & \textbf{Test messages (n = 100)} \\
+    \midrule
+    Urgency accuracy & 0.94 & 0.86 \\
+    Precision & 0.92 & 0.91 \\
+    Recall & 0.86 & 0.86 \\
+    F\textsubscript{1} & 0.88 & 0.87 \\
+    F\textsubscript{1} per level (emergency / severe / moderate / mild) & 0.71 / 0.95 / 0.95 / 0.92 & 0.79 / 0.78 / 0.89 / 1.00 \\
+    Under-call (urgent cases) & 4.9\% (7 of 142) & 0\% (0 of 50) \\
+    Over-call (routine cases) & 4.9\% (8 of 162) & 8.0\% (4 of 50) \\
+    Condition identified correctly & 0.91 & 0.96 \\
     \bottomrule
   \end{tabular}
 \end{table*}
